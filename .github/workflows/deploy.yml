@@ -11,6 +11,9 @@ concurrency:
   group: deploy-${{ github.repository }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -35,15 +38,19 @@ jobs:
           APP_DIR: ${{ vars.APP_DIR }}
           BRANCH: main
           REPO: gmbmcp
+          PULL_TOKEN: ${{ github.token }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           command_timeout: 25m
-          envs: APP_DIR,BRANCH,REPO
+          envs: APP_DIR,BRANCH,REPO,PULL_TOKEN
           script: |
             set -e
+            # Private repo: is job ka temporary read-only token sirf isi session ke git commands ko milta hai (disk par save nahi hota)
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PULL_TOKEN" | base64 -w0)"
             APP_DIR="${APP_DIR:-$HOME/$REPO}"
             # non-interactive SSH shell mein node / pm2 ka PATH load karo
             [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh"
